@@ -6,7 +6,7 @@ import { can } from "../services/permissions";
 const PlantRealtimeContext = createContext(null);
 const STORAGE_KEY = "smart40_plant_last_state";
 // Base pública do broker (sem token). O token de teste do grupo é informado em sessão.
-const WS_BASE = (import.meta.env.VITE_WS_URL || "").trim();
+const WS_BASE = (import.meta.env.VITE_WS_URL || "wss://iot-clp-siemens-e-ingest-de-telemetria.onrender.com/ws").trim();
 const TOKEN_KEY = "smart40_ws_token";
 const INITIAL_RETRY_MS = 1000;
 const MAX_RETRY_MS = 32000;
@@ -74,8 +74,8 @@ export function PlantRealtimeProvider({ children, user }) {
   const wsTarget = useMemo(() => buildBrokerUrl(WS_BASE, brokerToken, window.location.origin), [brokerToken]);
   const [restAvailable, setRestAvailable] = useState(false);
   const [rawStatus, setConnectionStatus] = useState("connecting");
-  // Sem URL ou sem token o WebSocket nem é aberto: o status é derivado, sem setState em efeito.
-  const connectionStatus = !WS_BASE ? (restAvailable ? "fallback" : "pending") : !wsTarget.url ? (wsTarget.reason === "no_token" ? "token_required" : "pending") : rawStatus;
+  // Sem URL válida o WebSocket não é aberto; o token pode ser opcional conforme WS_TOKEN do G1.
+  const connectionStatus = !WS_BASE ? (restAvailable ? "fallback" : "pending") : !wsTarget.url ? "pending" : rawStatus;
   const connectionStatusRef = useRef(connectionStatus);
   const [lastUpdate, setLastUpdate] = useState(null);
   const [lastRestUpdate, setLastRestUpdate] = useState(null);
@@ -219,9 +219,13 @@ export function PlantRealtimeProvider({ children, user }) {
               pendingCommandRef.current = null;
               setPendingCommand(null);
             }
-            setLastMessage(payload.aceito === true
-              ? `ACK recebido: ${payload.acao || "comando"} aceito${payload.modo ? ` no modo ${payload.modo}` : ""}.`
-              : `ACK recebido: ${payload.acao || "comando"} recusado${payload.motivo ? ` — ${payload.motivo}` : "."}`);
+            const ackMode = String(payload.modo || payload.mode || "").toUpperCase();
+            const readOnlyClpAck = payload.aceito === false && ackMode === "CLP";
+            setLastMessage(readOnlyClpAck
+              ? `ACK recebido: ${payload.acao || "comando"}. Modo CLP somente leitura; nenhum comando foi escrito na bancada.`
+              : payload.aceito === true
+                ? `ACK recebido: ${payload.acao || "comando"} aceito${payload.modo ? ` no modo ${payload.modo}` : ""}.`
+                : `ACK recebido: ${payload.acao || "comando"} recusado${payload.motivo ? ` — ${payload.motivo}` : "."}`);
             return;
           }
           publishTelemetry(payload, "websocket");

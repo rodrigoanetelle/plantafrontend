@@ -86,6 +86,12 @@ function getErrorMessage(payload, fallback) {
   );
 }
 
+function safeRequestPath(input) {
+  // Registra apenas o caminho, nunca query string (SSE pode carregar token nela).
+  const raw = typeof input === "string" ? input : input?.url || "";
+  return String(raw).split("?")[0].replace(/^https?:\/\/[^/]+/i, "") || "/";
+}
+
 function normalizeUser(payload, usernameHint = "") {
   const tokenClaims = decodeJwtPayload(accessToken);
   const nestedUser =
@@ -189,22 +195,46 @@ export async function refreshSession() {
 
   refreshInFlight = (async () => {
     const storedRefresh = refreshToken || readStoredRefreshToken();
+    if (!storedRefresh) {
+      return { ok: false, invalid: true, status: null, reason: "missing_refresh_token" };
+    }
+
     const response = await fetch(`${API_ROOT}/auth/refresh`, {
       method: "POST",
       credentials: "include",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {}),
+      body: JSON.stringify({ refresh_token: storedRefresh }),
       cache: "no-store",
     }).catch(() => null);
 
-    if (!response?.ok) {
-      accessToken = null;
-      return false;
+    // Falha de rede ou erro 5xx não prova que o refresh token expirou.
+    // A sessão local deve ser preservada para que o usuário não seja expulso
+    // quando o Render estiver iniciando ou temporariamente indisponível.
+    if (!response) {
+      return { ok: false, invalid: false, status: null, reason: "network_error" };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        invalid: response.status === 401 || response.status === 403,
+        status: response.status,
+        reason: "refresh_rejected",
+      };
     }
 
     const payload = await readResponseBody(response);
-    const tokens = applyTokenPayload(payload);
-    return Boolean(tokens.accessToken && tokens.refreshToken);
+    const nextAccessToken = getNestedValue(payload, ["access_token", "accessToken", "token", "jwt"]);
+    const nextRefreshToken = getNestedValue(payload, ["refresh_token", "refreshToken"]);
+
+    // Não reutiliza silenciosamente o par anterior: uma resposta 200 sem os
+    // dois tokens não comprova que a rotação da sessão aconteceu.
+    if (!nextAccessToken || !nextRefreshToken) {
+      return { ok: false, invalid: false, status: response.status, reason: "invalid_refresh_response" };
+    }
+
+    accessToken = nextAccessToken;
+    persistRefreshToken(nextRefreshToken);
+    return { ok: true, invalid: false, status: response.status, payload };
   })();
 
   try {
@@ -244,13 +274,23 @@ export async function apiFetch(input, init = {}) {
   if (response.status !== 401 || skipAuthRefresh) return response;
 
   const refreshed = await refreshSession();
-  if (!refreshed) {
-    notifySessionExpired();
+  if (!refreshed.ok) {
+    if (refreshed.invalid) {
+      console.warn(`[auth] Sessão encerrada: ${safeRequestPath(url)} retornou HTTP ${response.status} e /api/auth/refresh foi rejeitado (HTTP ${refreshed.status ?? "sem resposta"}).`);
+      notifySessionExpired();
+    } else {
+      console.warn("A renovação da sessão está temporariamente indisponível; a sessão local foi preservada.", refreshed.status ?? refreshed.reason);
+    }
     return response;
   }
 
   response = await makeRequest();
-  if (response.status === 401) notifySessionExpired();
+  // Se o token recém-rotacionado ainda recebe 401, pode haver divergência no
+  // serviço upstream/RBAC. Não encerra a sessão automaticamente: a API
+  // consumidora poderá exibir o erro sem mandar o usuário de volta ao login.
+  if (response.status === 401) {
+    console.warn("A API continuou respondendo HTTP 401 após a renovação do token.");
+  }
   return response;
 }
 
@@ -269,13 +309,20 @@ export async function apiFetchSseWithQueryToken(url, query = {}, init = {}) {
   if (response.status !== 401) return response;
 
   const refreshed = await refreshSession();
-  if (!refreshed) {
-    notifySessionExpired();
+  if (!refreshed.ok) {
+    if (refreshed.invalid) {
+      console.warn(`[auth] Sessão encerrada: ${safeRequestPath(url)} retornou HTTP ${response.status} e /api/auth/refresh foi rejeitado (HTTP ${refreshed.status ?? "sem resposta"}).`);
+      notifySessionExpired();
+    } else {
+      console.warn("A renovação da sessão para o SSE está temporariamente indisponível; a sessão local foi preservada.", refreshed.status ?? refreshed.reason);
+    }
     return response;
   }
 
   response = await apiFetch(buildUrl(), requestOptions);
-  if (response.status === 401) notifySessionExpired();
+  if (response.status === 401) {
+    console.warn("O endpoint SSE continuou respondendo HTTP 401 após a renovação do token.");
+  }
   return response;
 }
 
@@ -310,7 +357,8 @@ export async function logout() {
     let response = await revokeOnGateway();
 
     // Se o access token expirou, renova uma vez e tenta revogar o novo par.
-    if (response?.status === 401 && await refreshSession()) {
+    const refreshResult = response?.status === 401 ? await refreshSession() : null;
+    if (refreshResult?.ok) {
       const rotatedRefresh = refreshToken || readStoredRefreshToken();
       response = await fetch(`${API_ROOT}/auth/logout`, {
         method: "POST",
@@ -342,12 +390,28 @@ export async function logout() {
 export async function restoreSession() {
   const previousUser = getSessionUser();
   if (!previousUser) return null;
+
   const restored = await refreshSession();
-  if (!restored) {
-    await logout();
-    return null;
+  if (!restored.ok) {
+    if (restored.invalid) {
+      await logout();
+      return null;
+    }
+    console.warn("Não foi possível validar a sessão agora; os dados locais foram preservados para nova tentativa.", restored.status ?? restored.reason);
+    return previousUser;
   }
-  return normalizeUser({}, previousUser.username);
+
+  // Alguns gateways não repetem role/origem no payload do refresh nem nas
+  // claims do JWT. Preserva os dados confiáveis já recebidos no login.
+  const claimsUser = normalizeUser({}, previousUser.username);
+  const user = {
+    ...previousUser,
+    ...claimsUser,
+    role: claimsUser.role || previousUser.role || "",
+    origem: claimsUser.origem || previousUser.origem || "",
+  };
+  saveSessionUser(user);
+  return user;
 }
 
 export async function consumeSse(response, onEvent, signal) {

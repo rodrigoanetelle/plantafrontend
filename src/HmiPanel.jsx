@@ -161,11 +161,12 @@ export default function HmiPanel({ user }) {
             onSubmit={(event) => { event.preventDefault(); setBrokerToken(tokenDraft); setTokenDraft(""); }}
             className="mt-5 rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 text-sm text-sky-100"
           >
-            <p className="font-semibold">{connectionStatus === "auth_error" ? "Broker recusou o token (código 4001)" : "Token do broker necessário"}</p>
-            <p className="mt-1 text-sky-100/80">Informe o token de teste do grupo (fornecido pelo Grupo 1/5). Ele fica apenas nesta sessão do navegador e nunca é gravado no repositório ou em variável VITE_.</p>
+            <p className="font-semibold">{connectionStatus === "auth_error" ? "O serviço do Grupo 1 exige ou recusou o token (código 4001)" : "Autenticação do WebSocket"}</p>
+            <p className="mt-1 text-sky-100/80">A primeira conexão é tentada sem token, pois o Grupo 1 informa que ele só é necessário quando WS_TOKEN está ativo. Se o serviço exigir autenticação, informe aqui o token fornecido pelo grupo; ele fica apenas nesta sessão do navegador.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <input type="password" autoComplete="off" value={tokenDraft} onChange={(event) => setTokenDraft(event.target.value)} placeholder="token do broker" aria-label="Token do broker WebSocket" className="min-w-56 flex-1 rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-white" />
-              <button type="submit" disabled={!tokenDraft.trim()} className="rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-500 disabled:opacity-40">Conectar</button>
+              <button type="submit" disabled={!tokenDraft.trim()} className="rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-500 disabled:opacity-40">Conectar com token</button>
+              {hasBrokerToken && <button type="button" onClick={() => { setBrokerToken(""); setTokenDraft(""); }} className="rounded-lg border border-sky-200/30 px-4 py-2 font-semibold text-sky-100 hover:bg-sky-500/10">Tentar sem token</button>}
             </div>
           </form>
         )}
@@ -174,7 +175,7 @@ export default function HmiPanel({ user }) {
           <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
             <p className="font-semibold">{canReadTelemetry ? "Modo degradado: consulta REST" : "Telemetria em tempo real indisponível"}</p>
             <p className="mt-1 text-amber-100/80">{lastMessage}</p>
-            <p className="mt-2 text-xs text-amber-200/70">Nova tentativa WebSocket em: {connectionStatus === "auth_error" ? "aguardando correção do token" : `${Math.round(backoffMs / 1000)} s`} · REST: {!canReadTelemetry ? "sem permissão para este perfil" : restAvailable ? "disponível" : "indisponível"}{hasBrokerToken ? "" : " · token do broker não informado"}</p>
+            <p className="mt-2 text-xs text-amber-200/70">Nova tentativa WebSocket em: {connectionStatus === "auth_error" ? "aguardando correção do token" : `${Math.round(backoffMs / 1000)} s`} · REST: {!canReadTelemetry ? "sem permissão para este perfil" : restAvailable ? "disponível" : "indisponível"}{hasBrokerToken ? " · token informado" : " · token opcional (somente se WS_TOKEN estiver ativo)"}</p>
           </div>
         )}
 
@@ -237,9 +238,9 @@ export default function HmiPanel({ user }) {
             <button type="button" disabled={!canOperate || !isWsOnline || Boolean(pendingCommand) || physicalEmergency || telemetry?.edge_online === false} onClick={() => sendCommand("EMERGENCY_STOP")} className="flex flex-col items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-5 font-bold text-rose-300 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"><AlertOctagon className="h-7 w-7" />EMERGENCY STOP</button>
           </div>
           <div className="mt-4 rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm text-slate-300" role="status">
-            {pendingCommand ? `Aguardando ACK do comando ${pendingCommand.action}...` : lastAck ? `Último ACK: ${lastAck.acao} · ${lastAck.aceito ? "ACEITO" : "RECUSADO"}${lastAck.motivo ? ` · ${lastAck.motivo}` : ""}` : !canOperate ? "Seu perfil não possui permissão de comando operacional (RBAC)." : lastMessage}
+            {pendingCommand ? `Aguardando ACK do comando ${pendingCommand.action}...` : lastAck ? `Último ACK: ${lastAck.acao} · ${lastAck.aceito ? "ACEITO" : String(lastAck.modo || lastAck.mode || "").toUpperCase() === "CLP" ? "CLP SOMENTE LEITURA · NÃO EXECUTADO" : "RECUSADO"}${lastAck.motivo ? ` · ${lastAck.motivo}` : ""}` : !canOperate ? "Seu perfil não possui permissão de comando operacional (RBAC)." : lastMessage}
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-amber-300">A nuvem opera em SIMULADOR conforme contrato do Grupo 1. Em CLP/REPLAY, o comando é somente leitura ou recusado. A IHM nunca substitui a botoeira física ou os intertravamentos.</p>
+          <p className="mt-3 text-xs leading-relaxed text-amber-300">O serviço do Grupo 1 diferencia demonstração local, SIMULADOR e modo CLP. Em CLP, o fluxo é somente leitura e o ACK pode vir com aceito=false sem escrita na bancada. A IHM nunca substitui a botoeira física ou os intertravamentos.</p>
         </article>
       </section>
 
