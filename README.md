@@ -7,7 +7,7 @@ SPA React + Vite para a IHM da planta, painel IoT, gêmeo digital do robô, MES/
 - Node.js 20.19+ ou 22.12+ (compatível com a versão do Vite declarada no `package.json`).
 - npm.
 - Gateway do Grupo 5 publicado no Render, com login, refresh, logout, RBAC e proxy multi-serviço. O front utiliza o contrato do repositório Sprint 3 recebido.
-- URLs HTTPS/WSS publicadas pelos Grupos 1, 2 e 3.
+- URLs HTTPS/WSS: G1 e G3 já informaram seus hosts; falta confirmar a URL pública do G2.
 
 ## Executar
 
@@ -48,7 +48,7 @@ O `vercel.json` contém exatamente um rewrite: `/api/:path*` para `https://smart
 ## Limitações conhecidas / bloqueios externos
 
 1. O repositório Sprint 3 atualizado do Grupo 5 já contém login, refresh, logout, `/me`, JWT, RBAC e proxy dos três serviços. O cliente do front foi ajustado para o payload real `{ usuario, senha }`. A homologação ainda precisa confirmar que as credenciais antigas do Grupo 4 correspondem às contas atualmente carregadas em `AUTH_USERS` no Render; o Grupo 5 gera senhas aleatórias ao regenerar as contas.
-2. O gateway responde 501 para um microsserviço enquanto sua URL base (`IOT_SERVICE_URL`, `COBOT_SERVICE_URL` ou `MES_SERVICE_URL`) estiver vazia no Render. O G1 já forneceu a página pública do serviço; G5 ainda precisa configurar `IOT_SERVICE_URL` e G1 confirmar as rotas REST. Também faltam as URLs definitivas dos Grupos 2 e 3.
+2. O gateway responde 501 para um microsserviço enquanto sua URL base (`IOT_SERVICE_URL`, `COBOT_SERVICE_URL` ou `MES_SERVICE_URL`) estiver vazia no Render. G1 e G3 já informaram seus hosts; G5 precisa configurar `IOT_SERVICE_URL=https://iot-clp-siemens-e-ingest-de-telemetria.onrender.com` e `MES_SERVICE_URL=https://smart40-mes-grupo3.onrender.com`. A URL pública do G2 ainda está pendente, assim como a confirmação dos endpoints/contratos dos serviços.
 3. O Grupo 1 forneceu a página pública de teste; o front foi configurado para `wss://iot-clp-siemens-e-ingest-de-telemetria.onrender.com/ws`. Falta confirmar com o G1 o handshake nesse caminho, `WS_TOKEN` e o schema real de telemetria/ACK. Nenhum segredo é publicado em variável `VITE_`.
 4. A matriz alinhada mantém telemetria para OPERATOR, ENGINEER e ADMIN; MANAGER fica com relatórios e OEE do MES. O painel do gestor não consulta endpoints IoT.
 5. O SSE `/api/v1/mes/events` transmite snapshots de ordens (até 50); o OEE é consultado por REST em `/api/v1/mes/oee`, com atualização automática a cada 55 segundos e nova consulta quando chegam alterações de ordens.
