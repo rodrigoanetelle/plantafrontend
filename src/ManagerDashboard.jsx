@@ -12,7 +12,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiFetch, consumeSse } from "./services/api";
-import BeltTelemetryChart from "./components/BeltTelemetryChart";
 import { can } from "./services/permissions";
 
 const MES_BASE = "/api/v1/mes";
@@ -106,12 +105,7 @@ function SectionHeader({ icon: Icon, title, description, action }) {
 }
 
 export default function ManagerDashboard({ user }) {
-  const canReadTelemetry = can(user?.role, "telemetryRead");
   const canWritePieces = can(user?.role, "mesPieceWrite");
-  const [oeeLive, setOeeLive] = useState("connecting");
-  const [oeeManual, setOeeManual] = useState(false);
-  const oeeManualRef = useRef(false);
-  const oeeLiveRef = useRef("connecting");
   const loadOeeRef = useRef(null);
   const oeeRefreshTimer = useRef(null);
   const [dashboardCache] = useState(readDashboardCache);
@@ -121,9 +115,6 @@ export default function ManagerDashboard({ user }) {
   const [orders, setOrders] = useState(() => Array.isArray(dashboardCache.orders) ? dashboardCache.orders : []);
   const [inventory, setInventory] = useState(() => Array.isArray(dashboardCache.inventory) ? dashboardCache.inventory : []);
   const [pieces, setPieces] = useState(() => Array.isArray(dashboardCache.pieces) ? dashboardCache.pieces : []);
-  const [beltHistory, setBeltHistory] = useState(() => Array.isArray(dashboardCache.beltHistory) ? dashboardCache.beltHistory : []);
-  const [beltHistoryError, setBeltHistoryError] = useState("");
-  const [lastBeltHistoryUpdate, setLastBeltHistoryUpdate] = useState(() => dashboardCache.lastBeltHistoryUpdate ? new Date(dashboardCache.lastBeltHistoryUpdate) : null);
   const [oee, setOee] = useState(() => dashboardCache.oee || null);
   const [oeeError, setOeeError] = useState("");
   const [lastOeeUpdate, setLastOeeUpdate] = useState(() => dashboardCache.lastOeeUpdate ? new Date(dashboardCache.lastOeeUpdate) : null);
@@ -156,8 +147,6 @@ export default function ManagerDashboard({ user }) {
         orders,
         inventory,
         pieces,
-        beltHistory,
-        lastBeltHistoryUpdate: lastBeltHistoryUpdate?.toISOString() || null,
         oee,
         lastOeeUpdate: lastOeeUpdate?.toISOString() || null,
         lastUpdate: lastUpdate?.toISOString() || null,
@@ -165,7 +154,7 @@ export default function ManagerDashboard({ user }) {
     } catch {
       // O painel continua funcional em memória se o armazenamento estiver indisponível.
     }
-  }, [rangeStart, rangeEnd, orders, inventory, pieces, beltHistory, lastBeltHistoryUpdate, oee, lastOeeUpdate, lastUpdate]);
+  }, [rangeStart, rangeEnd, orders, inventory, pieces, oee, lastOeeUpdate, lastUpdate]);
 
   const loadCoreData = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setLoading(true);
@@ -209,25 +198,9 @@ export default function ManagerDashboard({ user }) {
     setRefreshing(false);
   }, []);
 
-  const loadBeltHistory = useCallback(async () => {
-    if (!canReadTelemetry) return;
-    try {
-      const payload = await requestJson("/api/v1/telemetry/history?minutes=60&limit=100");
-      const records = Array.isArray(payload) ? payload : payload?.items || payload?.history || payload?.records || payload?.data || [];
-      if (!Array.isArray(records)) throw new Error("A API IoT retornou um formato de histórico inesperado.");
-      setBeltHistory(records);
-      setLastBeltHistoryUpdate(new Date());
-      setBeltHistoryError("");
-    } catch (historyError) {
-      // Mantém o último histórico válido para não apagar o gráfico em falhas transitórias.
-      setBeltHistoryError(historyError instanceof Error ? historyError.message : "Não foi possível consultar o histórico da esteira.");
-    }
-  }, [canReadTelemetry]);
 
   const loadOee = useCallback(async () => {
     if (!rangeStart || !rangeEnd) return;
-    // Com o stream de OEE ativo e sem período manual, o SSE é a fonte do painel.
-    if (oeeLiveRef.current === "online" && !oeeManualRef.current) return;
     const start = new Date(rangeStart);
     const end = new Date(rangeEnd);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
@@ -271,11 +244,6 @@ export default function ManagerDashboard({ user }) {
     return () => { window.clearTimeout(first); window.clearInterval(timer); };
   }, [loadOee]);
 
-  useEffect(() => {
-    const first = window.setTimeout(loadBeltHistory, 0);
-    const timer = window.setInterval(loadBeltHistory, 30000);
-    return () => { window.clearTimeout(first); window.clearInterval(timer); };
-  }, [loadBeltHistory]);
 
   useEffect(() => {
     let active = true;
@@ -306,8 +274,7 @@ export default function ManagerDashboard({ user }) {
           setApiConnected(true);
           setLastUpdate(new Date());
           setError("");
-          // Enquanto o stream /oee/stream do G3 não existir, uma mudança nas ordens
-          // (SSE) dispara o recálculo do OEE por REST, com debounce de 1,5 s.
+          // Uma mudança nas ordens dispara nova consulta ao endpoint REST de OEE.
           if (oeeRefreshTimer.current) window.clearTimeout(oeeRefreshTimer.current);
           oeeRefreshTimer.current = window.setTimeout(() => loadOeeRef.current?.(), 1500);
         }
@@ -345,53 +312,6 @@ export default function ManagerDashboard({ user }) {
     };
   }, []);
 
-  // OEE reativo por SSE (roteiro: /api/mes/oee/stream). O contrato atual do G3 ainda não
-  // publica essa rota: se vier 404/405/501 o painel segue em REST + gatilho por ordens.
-  useEffect(() => {
-    let active = true;
-    let controller;
-    let reconnectTimer;
-    let delay = 1000;
-    const setLive = (value) => { oeeLiveRef.current = value; setOeeLive(value); };
-
-    const handleEvent = (message) => {
-      let payload;
-      try { payload = JSON.parse(message.data); } catch { return; }
-      const data = unwrapData(payload);
-      const result = data?.data && typeof data.data === "object" ? data.data : data;
-      if (!result || typeof result !== "object" || result.oee_percentual === undefined) return;
-      if (oeeManualRef.current) return;
-      setOee(result);
-      setOeeError("");
-      setLastOeeUpdate(new Date());
-    };
-
-    const connect = async () => {
-      if (!active) return;
-      controller = new AbortController();
-      try {
-        const response = await apiFetch(`${MES_BASE}/oee/stream?janela_horas=24`, { headers: { Accept: "text/event-stream" }, signal: controller.signal });
-        if ([404, 405, 501].includes(response.status)) { setLive("unavailable"); return; }
-        if (!response.ok) throw new Error(`SSE de OEE respondeu HTTP ${response.status}.`);
-        setLive("online");
-        delay = 1000;
-        await consumeSse(response, handleEvent, controller.signal);
-        if (active && !controller.signal.aborted) throw new Error("O stream de OEE foi encerrado.");
-      } catch {
-        if (!active || controller?.signal.aborted) return;
-        setLive("reconnecting");
-        reconnectTimer = window.setTimeout(connect, delay);
-        delay = Math.min(delay * 2, 32000);
-      }
-    };
-
-    connect();
-    return () => {
-      active = false;
-      if (reconnectTimer) window.clearTimeout(reconnectTimer);
-      controller?.abort();
-    };
-  }, []);
 
   const createOrder = async (event) => {
     event.preventDefault();
@@ -541,11 +461,11 @@ export default function ManagerDashboard({ user }) {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <SectionHeader icon={Activity} title="Indicadores OEE" description={oeeLive === "online" && !oeeManual ? "Ao vivo por SSE (GET /api/v1/mes/oee/stream, janela de 24 h)." : oeeLive === "unavailable" ? "GET /api/v1/mes/oee a cada 55 s e a cada mudança nas ordens (SSE). O stream /oee/stream ainda não foi publicado pelo Grupo 3." : "GET /api/v1/mes/oee a cada 55 s; stream de OEE conectando ou em reconexão."} action={<span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${oeeLive === "online" && !oeeManual ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{oeeManual ? "período manual" : oeeLive === "online" ? "OEE ao vivo · SSE" : oeeLive === "unavailable" ? "OEE · REST + gatilho por ordens" : "OEE · reconectando SSE"}</span>} />
+        <SectionHeader icon={Activity} title="Indicadores OEE" description="GET /api/v1/mes/oee · disponibilidade, desempenho e qualidade calculados pelo MES." action={<span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">OEE · REST</span>} />
         <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
           <label className="text-sm font-medium text-slate-700">Início<input type="datetime-local" value={rangeStart} onChange={(event) => setRangeStart(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm" /></label>
           <label className="text-sm font-medium text-slate-700">Fim<input type="datetime-local" value={rangeEnd} onChange={(event) => setRangeEnd(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm" /></label>
-          <div className="flex gap-2"><button type="button" onClick={() => { oeeManualRef.current = true; setOeeManual(true); loadOee(); }} className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">Calcular OEE</button>{oeeManual && <button type="button" onClick={() => { oeeManualRef.current = false; setOeeManual(false); loadOee(); }} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Voltar ao vivo</button>}</div>
+          <button type="button" onClick={loadOee} className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">Calcular OEE</button>
         </div>
         {oeeError && <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{oeeError}</p>}
         {lastOeeUpdate && <p className="mb-3 text-xs text-slate-400">Último OEE válido recebido: {lastOeeUpdate.toLocaleTimeString("pt-BR")} · atualização automática a cada 55 segundos.</p>}
@@ -564,10 +484,6 @@ export default function ManagerDashboard({ user }) {
         {oee?.observacao && <p className="mt-4 text-xs text-slate-500">Observação do MES: {oee.observacao}</p>}
       </section>
 
-      <div className="space-y-2">
-        {canReadTelemetry ? <BeltTelemetryChart records={beltHistory} updatedAt={lastBeltHistoryUpdate} /> : <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"><p className="font-semibold">Telemetria da esteira indisponível para este perfil</p><p className="mt-1">O gateway (RBAC do Grupo 5) só libera GET /api/v1/telemetry/* para OPERATOR, ENGINEER e ADMIN. O roteiro pede o gráfico no painel do gestor: solicitar ao Grupo 5 a inclusão de MANAGER na leitura de telemetria.</p></section>}
-        {beltHistoryError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Histórico da esteira: {beltHistoryError} O último gráfico válido foi preservado.</p>}
-      </div>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <SectionHeader icon={Factory} title="Ordens de produção" description="Listagem e atualização conforme o contrato atual do Grupo 3." action={<button type="button" onClick={() => setShowOrderForm(true)} className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"><Plus className="h-4 w-4" /> Nova ordem</button>} />
@@ -622,7 +538,7 @@ export default function ManagerDashboard({ user }) {
         <div className="overflow-x-auto"><table className="min-w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">QR Code</th><th className="px-4 py-3">OP ID</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Ações</th></tr></thead><tbody className="divide-y divide-slate-100">{filteredPieces.map((piece) => <tr key={piece.id || piece.qr_code}><td className="px-4 py-3 font-mono text-xs text-slate-700">{piece.qr_code}</td><td className="px-4 py-3 text-slate-600">{piece.production_order_id ?? "—"}</td><td className="px-4 py-3"><StatusBadge status={piece.status} /></td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canWritePieces && piece.status === "IN_PROCESSING" && <><button type="button" disabled={pieceBusy} onClick={() => inspectPiece(piece.qr_code, "INSPECTED_OK")} className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 disabled:opacity-50">Aprovar</button><button type="button" disabled={pieceBusy} onClick={() => inspectPiece(piece.qr_code, "INSPECTED_NOK")} className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 disabled:opacity-50">Reprovar</button></>}{canWritePieces && piece.status === "INSPECTED_OK" && <button type="button" disabled={pieceBusy} onClick={() => expeditePiece(piece.qr_code)} className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 disabled:opacity-50">Registrar expedição</button>}{!canWritePieces ? <span className="text-xs text-slate-400">Inspeção/expedição: ENGINEER ou ADMIN</span> : piece.status !== "IN_PROCESSING" && piece.status !== "INSPECTED_OK" && <span className="text-xs text-slate-400">Sem ação pendente</span>}</div></td></tr>)}{!filteredPieces.length && <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-slate-400">Nenhuma peça encontrada.</td></tr>}</tbody></table></div>
       </section>
 
-      <footer className="flex flex-col justify-between gap-2 border-t border-slate-200 py-4 text-xs text-slate-500 sm:flex-row"><span>Grupo 4 · Integração do MES Grupo 3</span><span>Última consulta: {lastUpdate ? lastUpdate.toLocaleTimeString("pt-BR") : "—"}</span><span>SSE: snapshot das 50 ordens · OEE REST (55 s) · telemetria esteira REST (30 s)</span></footer>
+      <footer className="flex flex-col justify-between gap-2 border-t border-slate-200 py-4 text-xs text-slate-500 sm:flex-row"><span>Grupo 4 · Integração do MES Grupo 3</span><span>Última consulta: {lastUpdate ? lastUpdate.toLocaleTimeString("pt-BR") : "—"}</span><span>SSE: snapshot das 50 ordens · OEE REST (55 s)</span></footer>
 
       {showOrderForm && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm"><section className="my-6 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl">
         <div className="mb-5 flex items-start justify-between gap-3"><div><h3 className="text-xl font-bold text-slate-900">Nova ordem de produção</h3><p className="mt-1 text-sm text-slate-500">Preencha o contrato atual: tipo de bloco, cor da base e composição das caixinhas.</p></div><button type="button" onClick={() => setShowOrderForm(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Fechar"><XCircle className="h-5 w-5" /></button></div>

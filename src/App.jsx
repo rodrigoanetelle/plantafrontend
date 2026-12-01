@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BrowserRouter as Router,
+  HashRouter as Router,
   Routes,
   Route,
   NavLink,
@@ -18,13 +18,14 @@ import RobotDashboard from "./pages/RobotDashboard";
 import AuthScreen from "./components/AuthScreen";
 import { login, logout, restoreSession } from "./services/api";
 import { PlantRealtimeProvider } from "./context/PlantRealtimeContext";
+import { PERMISSIONS } from "./services/permissions";
 
 const ROUTE_ACCESS = {
-  "/": ["OPERATOR", "ENGINEER", "MANAGER", "ADMIN"],
+  "/": PERMISSIONS.telemetryRead,
   "/dashboard": ["MANAGER", "ADMIN"],
   "/mes": ["MANAGER", "ADMIN"],
   "/loja": ["MANAGER", "ADMIN"],
-  "/telemetria": ["OPERATOR", "ENGINEER", "MANAGER", "ADMIN"],
+  "/telemetria": PERMISSIONS.telemetryRead,
   "/robo": ["OPERATOR", "ENGINEER", "ADMIN"],
   "/usuarios": ["ADMIN"],
 };
@@ -133,7 +134,7 @@ function AppContent() {
     <PlantRealtimeProvider user={user}>
       <Layout user={user} onLogout={handleLogout}>
         <Routes>
-          <Route path="/" element={<RoleRoute path="/" user={user}><HmiPanel user={user} /></RoleRoute>} />
+          <Route path="/" element={role === "MANAGER" ? <Navigate to="/dashboard" replace /> : <RoleRoute path="/" user={user}><HmiPanel user={user} /></RoleRoute>} />
           <Route path="/dashboard" element={<RoleRoute path="/dashboard" user={user}><ManagerDashboard user={user} /></RoleRoute>} />
           <Route path="/mes" element={<RoleRoute path="/mes" user={user}><ManagerDashboard user={user} /></RoleRoute>} />
           <Route path="/loja" element={<RoleRoute path="/loja" user={user}><EcommerceStore user={user} /></RoleRoute>} />

@@ -8,10 +8,6 @@
     {
       "source": "/api/:path*",
       "destination": "https://smart40-auth-gateway.onrender.com/api/:path*"
-    },
-    {
-      "source": "/((?!api/|assets/).*)",
-      "destination": "/index.html"
     }
   ],
   "headers": [
@@ -43,32 +39,6 @@
     },
     {
       "source": "/api/v1/mes/events",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, no-transform"
-        },
-        {
-          "key": "X-Accel-Buffering",
-          "value": "no"
-        }
-      ]
-    },
-    {
-      "source": "/api/v1/mes/oee/stream",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, no-transform"
-        },
-        {
-          "key": "X-Accel-Buffering",
-          "value": "no"
-        }
-      ]
-    },
-    {
-      "source": "/api/mes/oee/stream",
       "headers": [
         {
           "key": "Cache-Control",
