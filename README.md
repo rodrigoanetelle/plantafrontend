@@ -43,7 +43,7 @@ O `vercel.json` contém exatamente um rewrite: `/api/:path*` para `https://smart
 - **Robô:** telemetria do gêmeo digital, juntas, TCP, garra, rotinas e inspeções; o último snapshot é preservado na sessão do navegador.
 - **MES / Gestor:** MANAGER e ADMIN consultam relatórios, ordens, capacidade, peças e OEE pelo endpoint REST `/api/v1/mes/oee`; o snapshot SSE continua atualizando ordens.
 - **E-commerce:** configuração de bloco e criação de OP pelo contrato POST do MES.
-- **Autenticação:** login real em `POST /api/auth/login` com `{ usuario, senha }`; refresh rotativo em `/api/auth/refresh`; logout com tentativa de revogação em `/api/auth/logout`; sessão com access token em memória e refresh token em `sessionStorage`. Falha de rede/HTTP 5xx na renovação não encerra a sessão local; logout automático ocorre quando o gateway rejeita explicitamente o refresh token (401/403). O gateway é a autoridade final de RBAC; a rota de administração de usuários permanece informativa enquanto não houver API desse módulo.
+- **Autenticação:** login real em `POST /api/auth/login` com `{ usuario, senha }`; refresh rotativo em `/api/auth/refresh`; logout com tentativa de revogação em `/api/auth/logout`; sessão com access token em memória e refresh token em `sessionStorage`. Falha de rede/HTTP 5xx na renovação não encerra a sessão local; logout automático ocorre quando o gateway rejeita explicitamente o refresh token (401/403). O gateway é a autoridade final de RBAC. A tela informativa de administração de usuários foi removida; autenticação e permissões continuam sendo aplicadas pelo gateway.
 
 ## Limitações conhecidas / bloqueios externos
 

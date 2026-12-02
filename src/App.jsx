@@ -12,7 +12,6 @@ import { LogOut, ShieldAlert } from "lucide-react";
 import HmiPanel from "./HmiPanel";
 import ManagerDashboard from "./ManagerDashboard";
 import EcommerceStore from "./pages/EcommerceStore";
-import ModulePlaceholder from "./pages/ModulePlaceholder";
 import TelemetryDashboard from "./pages/TelemetryDashboard";
 import RobotDashboard from "./pages/RobotDashboard";
 import AuthScreen from "./components/AuthScreen";
@@ -27,7 +26,6 @@ const ROUTE_ACCESS = {
   "/loja": ["MANAGER", "ADMIN"],
   "/telemetria": PERMISSIONS.telemetryRead,
   "/robo": ["OPERATOR", "ENGINEER", "ADMIN"],
-  "/usuarios": ["ADMIN"],
 };
 
 const NAV_ITEMS = [
@@ -36,7 +34,6 @@ const NAV_ITEMS = [
   { to: "/loja", label: "E-Commerce", roles: ROUTE_ACCESS["/loja"] },
   { to: "/telemetria", label: "Grupo 1 · IoT", roles: ROUTE_ACCESS["/telemetria"] },
   { to: "/robo", label: "Grupo 2 · Robô", roles: ROUTE_ACCESS["/robo"] },
-  { to: "/usuarios", label: "Grupo 5 · Segurança", roles: ROUTE_ACCESS["/usuarios"] },
 ];
 
 function AccessDenied({ role, required }) {
@@ -140,7 +137,6 @@ function AppContent() {
           <Route path="/loja" element={<RoleRoute path="/loja" user={user}><EcommerceStore user={user} /></RoleRoute>} />
           <Route path="/telemetria" element={<RoleRoute path="/telemetria" user={user}><TelemetryDashboard user={user} /></RoleRoute>} />
           <Route path="/robo" element={<RoleRoute path="/robo" user={user}><RobotDashboard user={user} /></RoleRoute>} />
-          <Route path="/usuarios" element={<RoleRoute path="/usuarios" user={user}><ModulePlaceholder title="Autenticação e permissões" group="Grupo 5 · Segurança" /></RoleRoute>} />
           <Route path="*" element={<Navigate to={defaultRoute} replace />} />
         </Routes>
       </Layout>
