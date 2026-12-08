@@ -19,8 +19,7 @@ export function buildBrokerUrl(baseUrl, token = "", origin = "https://localhost"
   }
 
   const cleanToken = String(token || "").trim();
-  if (cleanToken && !url.searchParams.has("token")) url.searchParams.set("token", cleanToken);
-  if (!cleanToken && url.searchParams.has("token")) url.searchParams.delete("token");
+if (cleanToken) url.searchParams.set("token", cleanToken);
 
   return { url: url.toString(), reason: null };
 }
