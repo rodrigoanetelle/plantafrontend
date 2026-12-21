@@ -55,32 +55,30 @@ function RoleRoute({ path, user, children }) {
 function Layout({ children, user, onLogout }) {
   const role = String(user?.role || "").toUpperCase();
   const linkClass = ({ isActive }) =>
-    `whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-      isActive ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:bg-blue-50 hover:text-blue-700"
+    `whitespace-nowrap rounded-r-lg border-l-4 px-4 py-3 text-sm font-semibold transition-colors ${
+      isActive ? "border-sky-400 bg-blue-600/30 text-white" : "border-transparent text-slate-300 hover:bg-white/5 hover:text-white"
     }`;
   const displayName = user?.username || user?.usuario || user?.name || "Usuário";
 
   return (
-    <div className="min-h-screen bg-slate-100 font-sans text-slate-800">
-      <header className="border-b border-slate-200 bg-white shadow-sm">
-        <nav className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 font-bold text-white">N2</div>
-              <div><h1 className="text-xl font-bold text-slate-800">Planta N2 - SMART 4.0</h1><p className="text-xs text-slate-500">IHM Web · Grupo 4</p></div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="text-right"><p className="text-sm font-semibold text-slate-700">{displayName}</p><p className="text-xs text-slate-500">{role || "PERFIL NÃO INFORMADO"}</p></div>
-              <button type="button" onClick={onLogout} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"><LogOut className="h-4 w-4" />Sair</button>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {NAV_ITEMS.filter((item) => item.roles.includes(role)).map((item) => <NavLink key={item.to} to={item.to} end={item.to === "/"} className={linkClass}>{item.label}</NavLink>)}
-          </div>
+    <div className="min-h-screen bg-slate-100 font-sans text-slate-800 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <header className="flex flex-col gap-4 border-r border-white/10 bg-[#040b18] p-4 text-white lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40">N2</div>
+          <div><h1 className="text-base font-bold">Planta N2 - SMART 4.0</h1><p className="text-xs text-slate-400">IHM Web · Grupo 4</p></div>
+        </div>
+        <nav className="flex gap-1 overflow-x-auto lg:mt-4 lg:flex-col">
+          {NAV_ITEMS.filter((item) => item.roles.includes(role)).map((item) => <NavLink key={item.to} to={item.to} end={item.to === "/"} className={linkClass}>{item.label}</NavLink>)}
         </nav>
+        <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4 lg:mt-auto">
+          <div className="min-w-0"><p className="truncate text-sm font-semibold">{displayName}</p><p className="text-xs text-slate-400">{role || "PERFIL NÃO INFORMADO"}</p></div>
+          <button type="button" onClick={onLogout} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm font-semibold hover:bg-white/10"><LogOut className="h-4 w-4" />Sair</button>
+        </div>
       </header>
-      <main className="mx-auto max-w-7xl p-4 md:p-6">{children}</main>
-      <footer className="py-5 text-center text-xs text-slate-500">Planta N2 · SMART 4.0 · Sprint 3 · Grupo 4</footer>
+      <div className="flex min-w-0 flex-col">
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-8">{children}</main>
+        <footer className="py-5 text-center text-xs text-slate-500">Planta N2 · SMART 4.0 · Sprint 3 · Grupo 4</footer>
+      </div>
     </div>
   );
 }

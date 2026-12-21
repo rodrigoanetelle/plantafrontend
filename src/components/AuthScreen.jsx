@@ -21,25 +21,31 @@ export default function AuthScreen({ onLogin }) {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10">
-      <section className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+    <main className="grid min-h-screen bg-white lg:grid-cols-2">
+      <aside className="hidden flex-col justify-between bg-[radial-gradient(circle_at_20%_20%,#1d4ed8,#040b18_70%)] p-12 text-white lg:flex">
+        <Factory className="h-10 w-10 text-sky-300" />
+        <p className="text-6xl font-bold leading-tight">Planta N2<br />SMART 4.0</p>
+        <div className="h-3 w-40 bg-[repeating-linear-gradient(135deg,#38bdf8_0_12px,transparent_12px_24px)]" />
+      </aside>
+      <div className="flex items-center justify-center px-6 py-10">
+      <section className="w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-white">
             <Factory className="h-7 w-7" />
           </div>
-          <p className="text-xs font-bold uppercase tracking-[0.22em] text-blue-400">SMART 4.0 · Planta N2</p>
-          <h1 className="mt-2 text-2xl font-bold text-white">Acesso ao sistema</h1>
-          <p className="mt-2 text-sm text-slate-400">Entre com seu usuário autorizado pelo Grupo 5.</p>
+          <p className="text-xs font-bold uppercase tracking-[0.22em] text-blue-700">SMART 4.0 · Planta N2</p>
+          <h1 className="mt-2 text-2xl font-bold text-slate-900">Acesso ao sistema</h1>
+          <p className="mt-2 text-sm text-slate-500">Entre com seu usuário autorizado pelo Grupo 5.</p>
         </div>
 
         <form className="space-y-5" onSubmit={handleSubmit}>
           <label className="block">
-            <span className="mb-2 block text-sm font-medium text-slate-300">Usuário</span>
-            <span className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-950 px-4 focus-within:border-blue-500">
+            <span className="mb-2 block text-sm font-medium text-slate-700">Usuário</span>
+            <span className="flex items-center gap-3 rounded-xl border border-slate-300 bg-slate-50 px-4 focus-within:border-blue-500">
               <UserRound className="h-4 w-4 text-slate-500" />
               <input
                 autoComplete="username"
-                className="w-full bg-transparent py-3 text-sm text-white outline-none placeholder:text-slate-600"
+                className="w-full bg-transparent py-3 text-sm text-slate-900 outline-none placeholder:text-slate-600"
                 placeholder="Seu usuário"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
@@ -49,12 +55,12 @@ export default function AuthScreen({ onLogin }) {
           </label>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-medium text-slate-300">Senha</span>
-            <span className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-950 px-4 focus-within:border-blue-500">
+            <span className="mb-2 block text-sm font-medium text-slate-700">Senha</span>
+            <span className="flex items-center gap-3 rounded-xl border border-slate-300 bg-slate-50 px-4 focus-within:border-blue-500">
               <LockKeyhole className="h-4 w-4 text-slate-500" />
               <input
                 autoComplete="current-password"
-                className="w-full bg-transparent py-3 text-sm text-white outline-none placeholder:text-slate-600"
+                className="w-full bg-transparent py-3 text-sm text-slate-900 outline-none placeholder:text-slate-600"
                 placeholder="Sua senha"
                 type="password"
                 value={password}
@@ -65,7 +71,7 @@ export default function AuthScreen({ onLogin }) {
           </label>
 
           {error && (
-            <p className="rounded-xl border border-rose-900 bg-rose-950/60 px-4 py-3 text-sm text-rose-300" role="alert">
+            <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">
               {error}
             </p>
           )}
@@ -84,6 +90,7 @@ export default function AuthScreen({ onLogin }) {
           A autenticação é realizada pelo gateway central. Não utilize credenciais compartilhadas em dispositivos públicos.
         </p>
       </section>
+      </div>
     </main>
   );
 }
